@@ -10,7 +10,8 @@ Built for the iQOO Builders Cup, India Edition 2026 (Smart Living track).
 - Shows a live vibration spectrum, 0-100 Hz
 - Learns a machine's healthy vibration in 30 seconds, with no fault dataset
 - Flags a sustained change from that baseline with a red screen and a beep
-- Runs fully on the phone, with no internet
+- Speaks alerts in English, Hindi and Tamil, using the phone's text-to-speech voices
+- Detection runs fully on the phone
 
 So far it has been tested by inducing vibration on a table. Tests on real machines are in progress.
 
@@ -33,6 +34,5 @@ Open the project in Android Studio, connect an Android 10+ phone with USB debugg
 
 ## Planned
 
-- Spoken alerts in Hindi, Tamil and English
 - Microphone-based detection
 - Motor nameplate scanning

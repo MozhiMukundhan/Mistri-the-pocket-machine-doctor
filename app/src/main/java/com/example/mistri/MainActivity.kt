@@ -9,6 +9,9 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.CountDownTimer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +57,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var sensors: SensorManager
     private var accelerometer: Sensor? = null
     private var tone: ToneGenerator? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var lang by mutableStateOf(Lang.ENGLISH)
     private var timer: CountDownTimer? = null
 
     private val detector = Detector()
@@ -79,15 +85,73 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         accelerometer = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (accelerometer == null) note = "This phone has no accelerometer."
         tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }.getOrNull()
+        tts = TextToSpeech(this) { result ->
+            ttsReady = result == TextToSpeech.SUCCESS
+            Log.i("MistriVoice", "init=$result engine=${tts?.defaultEngine}")
+            runCatching {
+                tts?.voices.orEmpty()
+                    .filter { v -> Lang.entries.any { it.locale.language == v.locale.language } && v.locale.country == "IN" }
+                    .forEach { Log.i("MistriVoice", "${it.name} network=${it.isNetworkConnectionRequired} features=${it.features}") }
+            }
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) {
+                    Log.i("MistriVoice", "speaking $id")
+                }
+
+                override fun onDone(id: String?) {
+                    Log.i("MistriVoice", "done $id")
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(id: String?) = onError(id, TextToSpeech.ERROR)
+
+                override fun onError(id: String?, errorCode: Int) {
+                    Log.w("MistriVoice", "error $errorCode on $id")
+                    runOnUiThread { note = "The ${lang.label} voice could not play (error $errorCode). It may need downloading." }
+                }
+            })
+        }
+        val prefs = getPreferences(MODE_PRIVATE)
+        lang = Lang.entries.firstOrNull { it.name == prefs.getString("lang", null) } ?: Lang.ENGLISH
         enableEdgeToEdge()
         setContent {
             MistriTheme {
                 MistriScreen(
                     status, live, baseline, score, sampleRate, secondsLeft, note,
                     onLearn = ::startLearning,
+                    lang = lang,
+                    onLang = {
+                        lang = it
+                        prefs.edit().putString("lang", it.name).apply()
+                        say(Event.LEARNED)
+                    },
                 )
             }
         }
+    }
+
+    private fun say(event: Event) {
+        val engine = tts
+        if (engine == null || !ttsReady) {
+            note = "Voice is not ready on this phone yet."
+            return
+        }
+        if (engine.setLanguage(lang.locale) < TextToSpeech.LANG_AVAILABLE) {
+            note = "This phone has no ${lang.label} voice. Install it in Settings > Text-to-speech."
+            return
+        }
+        // Prefer a voice that is already on the phone, so it works in airplane mode.
+        runCatching {
+            engine.voices.orEmpty()
+                .filter { it.locale.language == lang.locale.language }
+                .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+                .sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.locale.country != "IN" }, { it.name }))
+                .firstOrNull()
+                ?.let { engine.voice = it }
+        }
+        Log.i("MistriVoice", "say $event in $lang with ${engine.voice?.name}")
+        note = ""
+        engine.speak(spoken(lang, event), TextToSpeech.QUEUE_FLUSH, null, event.name)
     }
 
     override fun onResume() {
@@ -104,6 +168,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onDestroy() {
         timer?.cancel()
         tone?.release()
+        tts?.shutdown()
         super.onDestroy()
     }
 
@@ -114,6 +179,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         baseline = null
         note = ""
         filled = 0
+        say(Event.LEARNING)
         secondsLeft = LEARN_SECONDS
         timer = object : CountDownTimer(LEARN_SECONDS * 1000L, 1000L) {
             override fun onTick(ms: Long) {
@@ -122,7 +188,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
             override fun onFinish() {
                 secondsLeft = 0
-                if (!detector.finishLearning()) note = "Not enough data. Try again."
+                val learned = detector.finishLearning()
+                say(if (learned) Event.LEARNED else Event.LEARN_FAILED)
                 status = detector.status
                 baseline = detector.baseline
             }
@@ -144,8 +211,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             live = analysis
             status = detector.add(analysis)
             score = detector.score
-            if (status == Status.ALERT && before != Status.ALERT) {
-                tone?.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 1500)
+            val strength = analysis.rms / (detector.baseline?.rms ?: analysis.rms).coerceAtLeast(1e-6f)
+            eventFor(before, status, strength)?.let { event ->
+                if (status == Status.ALERT) tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
+                say(event)
             }
         }
         // Keep the second half so consecutive windows overlap by 50%.
@@ -170,6 +239,8 @@ private fun MistriScreen(
     secondsLeft: Int,
     note: String,
     onLearn: () -> Unit,
+    lang: Lang,
+    onLang: (Lang) -> Unit,
 ) {
     val (color, title, message) = when (status) {
         Status.NO_BASELINE -> Triple(Color(0xFF374151), "Ready", "Place me on your machine, start it, then tap Learn.")
@@ -189,6 +260,21 @@ private fun MistriScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Mistri", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in Lang.entries) {
+                val selected = option == lang
+                Button(
+                    onClick = { onLang(option) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (selected) Color(0xFFEAB308) else Color(0xFF1F2937),
+                        contentColor = if (selected) Color.Black else Color.White,
+                    ),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(option.label, maxLines = 1)
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
