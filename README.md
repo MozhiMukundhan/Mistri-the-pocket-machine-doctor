@@ -15,6 +15,14 @@ Built for the iQOO Builders Cup, India Edition 2026 (Smart Living track).
 
 So far it has been tested by inducing vibration on a table. Tests on real machines are in progress.
 
+## Try it
+
+[Download Mistri.apk](https://github.com/MozhiMukundhan/Mistri-the-pocket-machine-doctor/raw/main/prototype/Mistri.apk) on an Android 10+ phone, open it and allow installing from your browser if asked.
+
+1. Put the phone on a machine (or a table) and tap **Learn my machine**.
+2. Keep it undisturbed for 30 seconds.
+3. Make it shake differently (drum on the table). After a few seconds it turns red and speaks a warning.
+
 ## How it works
 
 1. Each window of 512 samples is Hann-windowed and transformed with an FFT, per axis.
