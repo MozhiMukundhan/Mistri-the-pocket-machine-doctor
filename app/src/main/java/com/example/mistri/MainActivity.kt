@@ -141,13 +141,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     BackHandler { closeDiagnosis() }
                     DiagnosisScreen(
                         current,
+                        lang,
                         onSend = ::sendToMechanic,
                         onListen = ::speak,
                         onRetake = ::openCamera,
                         onClose = ::closeDiagnosis,
                     )
                 } else MistriScreen(
-                    status, live, baseline, score, sampleRate, secondsLeft, note,
+                    status, live, baseline, score, sampleRate, secondsLeft, LEARN_SECONDS, note,
                     onLearn = ::startLearning,
                     onShow = ::openCamera,
                     lang = lang,
@@ -316,135 +317,3 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 }
 
-@Composable
-private fun MistriScreen(
-    status: Status,
-    live: Analysis?,
-    baseline: Analysis?,
-    score: Float,
-    sampleRate: Float,
-    secondsLeft: Int,
-    note: String,
-    onLearn: () -> Unit,
-    onShow: () -> Unit,
-    lang: Lang,
-    onLang: (Lang) -> Unit,
-) {
-    val (color, title, message) = when (status) {
-        Status.NO_BASELINE -> Triple(Color(0xFF374151), "Ready", "Place me on your machine, start it, then tap Learn.")
-        Status.LEARNING -> Triple(Color(0xFF1D4ED8), "Learning  ${secondsLeft}s", "Keep the machine running normally. Don't touch the phone.")
-        Status.NORMAL -> Triple(Color(0xFF15803D), "All good", "Your machine feels normal.")
-        Status.CHECKING -> Triple(Color(0xFFB45309), "Checking...", "Something feels different. Let me make sure.")
-        Status.ALERT -> Triple(Color(0xFFB91C1C), "Problem found", "Your machine is not running like it usually does. Switch it off and check it.")
-        Status.STOPPED -> Triple(Color(0xFF374151), "Machine stopped", "I'll keep watching when it starts again.")
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0B0F14))
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text("Mistri", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in Lang.entries) {
-                val selected = option == lang
-                Button(
-                    onClick = { onLang(option) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (selected) Color(0xFFEAB308) else Color(0xFF1F2937),
-                        contentColor = if (selected) Color.Black else Color.White,
-                    ),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(option.label, maxLines = 1)
-                }
-            }
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(color, RoundedCornerShape(24.dp))
-                .padding(horizontal = 20.dp, vertical = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(message, color = Color.White, fontSize = 17.sp, textAlign = TextAlign.Center)
-        }
-        if (note.isNotEmpty()) Text(note, color = Color(0xFFFCA5A5))
-
-        Text("Live vibration (yellow) vs healthy (green), 0-100 Hz", color = Color(0xFF9CA3AF), fontSize = 13.sp)
-        Spectrum(live, baseline)
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Stat("Strength", live?.let { "%.3f".format(it.rms) } ?: "-")
-            Stat("Peak", live?.let { "%.0f Hz".format(it.peakHz) } ?: "-")
-            Stat("Change", if (baseline != null) "%.1f".format(score) else "-")
-            Stat("Sensor", if (sampleRate > 0) "%.0f Hz".format(sampleRate) else "-")
-        }
-
-        Button(
-            onClick = onLearn,
-            enabled = status != Status.LEARNING,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEAB308), contentColor = Color.Black),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp),
-        ) {
-            Text(if (baseline == null) "Learn my machine" else "Learn again", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        }
-        if (status != Status.LEARNING) {
-            BigButton(
-                "Show Mistri the problem",
-                if (status == Status.ALERT) Color(0xFFB91C1C) else Color(0xFF1F2937),
-                Color.White,
-                onShow,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Text(label, color = Color(0xFF9CA3AF), fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun Spectrum(live: Analysis?, baseline: Analysis?) {
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .height(220.dp)
-            .background(Color(0xFF111827), RoundedCornerShape(16.dp))
-            .padding(10.dp)
-    ) {
-        for (i in 1..3) {
-            val gx = size.width * i / 4
-            drawLine(Color(0xFF1F2937), Offset(gx, 0f), Offset(gx, size.height))
-        }
-        fun trace(a: Analysis?, color: Color) {
-            if (a == null) return
-            val path = Path()
-            var first = true
-            for (k in a.spectrum.indices) {
-                val hz = k * a.hzPerBin
-                if (hz > 100f) break
-                // Log scale from 1e-6 to 10 so small and large vibrations both show.
-                val level = ((log10(a.spectrum[k] + 1e-6f) + 6f) / 7f).coerceIn(0f, 1f)
-                val px = size.width * hz / 100f
-                val py = size.height * (1f - level)
-                if (first) path.moveTo(px, py) else path.lineTo(px, py)
-                first = false
-            }
-            drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
-        }
-        trace(baseline, Color(0xFF22C55E))
-        trace(live, Color(0xFFEAB308))
-    }
-}

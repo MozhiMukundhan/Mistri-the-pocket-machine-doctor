@@ -10,7 +10,7 @@ Built for the iQOO Builders Cup, India Edition 2026 (Smart Living track).
 - Shows a live vibration spectrum, 0-100 Hz
 - Learns a machine's healthy vibration in 30 seconds, with no fault dataset
 - Flags a sustained change from that baseline with a red screen and a beep
-- Speaks alerts in English, Hindi and Tamil, using the phone's text-to-speech voices
+- The whole app works in English, Hindi and Tamil, with spoken alerts using the phone's text-to-speech voices
 - Detection runs fully on the phone
 - **Show Mistri the problem:** take a photo, and Gemini 3.8 Flash reads it together with the vibration measurements and explains the likely cause out loud (needs internet; the photo is sent through our server to the model)
 - **Send to mechanic:** share the photo and the explanation, for example on WhatsApp
@@ -21,7 +21,7 @@ So far it has been tested on a table and in a first trial on a top-load washing 
 
 [Download Mistri.apk](https://github.com/MozhiMukundhan/Mistri-the-pocket-machine-doctor/raw/main/prototype/Mistri.apk) on an Android 10+ phone, open it and allow installing from your browser if asked.
 
-1. Put the phone on a machine (or a table) and tap **Learn my machine**.
+1. Put the phone on a machine (or a table) and tap **Check my machine**.
 2. Keep it undisturbed for 30 seconds.
 3. Make it shake differently (drum on the table). After a few seconds it turns red and speaks a warning.
 

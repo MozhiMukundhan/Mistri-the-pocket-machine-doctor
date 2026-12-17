@@ -32,11 +32,13 @@ sealed interface Diagnosis {
 @Composable
 fun DiagnosisScreen(
     state: Diagnosis,
+    lang: Lang,
     onSend: (String) -> Unit,
     onListen: (String) -> Unit,
     onRetake: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val w = words(lang)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -46,7 +48,7 @@ fun DiagnosisScreen(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Mistri says", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(w.says, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -58,21 +60,21 @@ fun DiagnosisScreen(
             when (state) {
                 Diagnosis.Working -> {
                     CircularProgressIndicator(color = Color(0xFFEAB308))
-                    Text("Looking at your machine...", color = Color.White, fontSize = 18.sp)
+                    Text(w.looking, color = Color.White, fontSize = 18.sp)
                 }
                 is Diagnosis.Ready -> Text(state.text, color = Color.White, fontSize = 20.sp, lineHeight = 31.sp)
                 is Diagnosis.Failed -> Text(state.message, color = Color(0xFFFCA5A5), fontSize = 18.sp)
             }
         }
         if (state is Diagnosis.Ready) {
-            BigButton("Send to mechanic", Color(0xFF16A34A), Color.White) { onSend(state.text) }
-            BigButton("Listen again", Color(0xFF1F2937), Color.White) { onListen(state.text) }
-            Text("AI can be wrong. When in doubt, ask a mechanic.", color = Color(0xFF9CA3AF), fontSize = 13.sp)
+            BigButton(w.send, Color(0xFF16A34A), Color.White) { onSend(state.text) }
+            BigButton(w.listen, Color(0xFF1F2937), Color.White) { onListen(state.text) }
+            Text(w.canBeWrong, color = Color(0xFF9CA3AF), fontSize = 13.sp)
         }
         if (state != Diagnosis.Working) {
-            BigButton("Take another photo", Color(0xFFEAB308), Color.Black, onRetake)
+            BigButton(w.retake, Color(0xFFEAB308), Color.Black, onRetake)
         }
-        BigButton("Back to watching", Color(0xFF1F2937), Color.White, onClose)
+        BigButton(w.back, Color(0xFF1F2937), Color.White, onClose)
     }
 }
 
