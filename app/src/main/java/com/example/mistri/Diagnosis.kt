@@ -18,8 +18,10 @@ data class Readings(val strengthRatio: Float, val peakHz: Float, val healthyPeak
 // Our own small server (see server/). It holds the API key and asks Gemini, so no key ships in the app.
 private const val ENDPOINT = "https://mistri-ai.mozhimukundhan2007.workers.dev/diagnose"
 
-fun requestBody(jpegBase64: String, lang: Lang, readings: Readings?): String {
-    val body = JSONObject().put("image", jpegBase64).put("lang", lang.name)
+fun requestBody(jpegBase64: String?, text: String, lang: Lang, readings: Readings?): String {
+    val body = JSONObject().put("lang", lang.name)
+    if (jpegBase64 != null) body.put("image", jpegBase64)
+    if (text.isNotBlank()) body.put("text", text.trim())
     if (readings != null) {
         body.put(
             "readings",
@@ -42,16 +44,16 @@ fun replyText(response: String): String {
 fun friendlyError(code: Int): String = when (code) {
     503 -> "The AI service is not set up yet."
     402 -> "The AI credits have run out."
-    429 -> "Mistri has reached today's limit for AI photos. Try again tomorrow."
+    429 -> "Mistri has reached today's limit for AI questions. Try again tomorrow."
     else -> "The AI service returned error $code. Try again."
 }
 
-/** Shrinks the photo and turns it upright, so the upload is small and the model sees it the right way. */
-fun photoAsBase64(file: File): String {
+/** Decodes the photo at most maxSide pixels wide or tall, turned the right way up. */
+fun uprightBitmap(file: File, maxSide: Int): Bitmap {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1024) sample *= 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
     val decoded = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
         ?: error("Could not read the photo. Try taking it again.")
     val degrees = when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)) {
@@ -60,15 +62,20 @@ fun photoAsBase64(file: File): String {
         ExifInterface.ORIENTATION_ROTATE_270 -> 270f
         else -> 0f
     }
-    val upright = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(degrees) }, true)
+    return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, Matrix().apply { postRotate(degrees) }, true)
+}
+
+/** Shrinks the photo and turns it upright, so the upload is small and the model sees it the right way. */
+fun photoAsBase64(file: File): String {
+    val upright = uprightBitmap(file, 1024)
     val out = ByteArrayOutputStream()
     upright.compress(Bitmap.CompressFormat.JPEG, 75, out)
     return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
 }
 
 /** Blocking network call. Run it off the main thread. */
-fun askMistri(photo: File, lang: Lang, readings: Readings?): String {
-    val body = requestBody(photoAsBase64(photo), lang, readings)
+fun askMistri(photo: File?, text: String, lang: Lang, readings: Readings?): String {
+    val body = requestBody(photo?.let(::photoAsBase64), text, lang, readings)
     val connection = URL(ENDPOINT).openConnection() as HttpURLConnection
     try {
         connection.requestMethod = "POST"

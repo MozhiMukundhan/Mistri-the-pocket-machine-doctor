@@ -12,7 +12,7 @@ Built for the iQOO Builders Cup, India Edition 2026 (Smart Living track).
 - Flags a sustained change from that baseline with a red screen and a beep
 - The whole app works in English, Hindi and Tamil, with spoken alerts using the phone's text-to-speech voices
 - Detection runs fully on the phone
-- **Show Mistri the problem:** take a photo, and Gemini 3.8 Flash reads it together with the vibration measurements and explains the likely cause out loud (needs internet; the photo is sent through our server to the model)
+- **Show Mistri the problem:** take or choose a photo, describe the problem in your own words, or both, and Gemini 3.8 Flash reads it together with the vibration measurements and explains the likely cause out loud (needs internet; the photo is sent through our server to the model)
 - **Send to mechanic:** share the photo and the explanation, for example on WhatsApp
 
 So far it has been tested on a table and in a first trial on a top-load washing machine. More structured testing is in progress.
@@ -25,7 +25,7 @@ So far it has been tested on a table and in a first trial on a top-load washing 
 2. Keep it undisturbed for 30 seconds.
 3. Make it shake differently (drum on the table). After a few seconds it turns red and speaks a warning.
 
-4. Tap **Show Mistri the problem** and take a photo to hear the AI explanation. No setup or key needed (there is a shared daily limit).
+4. Tap **Show Mistri the problem** and add a photo, a description, or both, to hear the AI explanation. No setup or key needed (there is a shared daily limit).
 
 ## How it works
 

@@ -207,7 +207,10 @@ fun MistriScreen(
 
         when (status) {
             Status.LEARNING -> Unit
-            Status.NO_BASELINE -> BigButton(w.learn, Yellow, Color.Black, onLearn)
+            Status.NO_BASELINE -> {
+                BigButton(w.learn, Yellow, Color.Black, onLearn)
+                BigButton(w.show, Surface, Color.White, onShow)
+            }
             Status.ALERT -> {
                 BigButton(w.show, Color(0xFFEF4444), Color.White, onShow)
                 BigButton(w.learnAgain, Surface, Color.White, onLearn)

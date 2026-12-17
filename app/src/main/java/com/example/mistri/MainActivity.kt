@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import java.io.File
@@ -91,9 +92,21 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var request = 0
     private val photo by lazy { File(cacheDir, "machine.jpg") }
     private val photoUri: Uri by lazy { FileProvider.getUriForFile(this, "$packageName.files", photo) }
+    private var asking by mutableStateOf(false)
+    private var hasPhoto by mutableStateOf(false)
+    private var photoVersion by mutableIntStateOf(0)
+    private var question by mutableStateOf("")
     private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         cameraOpen = false
-        if (taken) diagnose()
+        if (taken) photoReady()
+    }
+    private val gallery = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        cameraOpen = false
+        if (uri != null) {
+            runCatching {
+                contentResolver.openInputStream(uri)!!.use { input -> photo.outputStream().use { input.copyTo(it) } }
+            }.onSuccess { photoReady() }.onFailure { note = "Could not open that photo." }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -144,13 +157,24 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         lang,
                         onSend = ::sendToMechanic,
                         onListen = ::speak,
-                        onRetake = ::openCamera,
+                        onRetake = ::askAgain,
                         onClose = ::closeDiagnosis,
+                    )
+                } else if (asking) {
+                    BackHandler { closeDiagnosis() }
+                    AskScreen(
+                        lang, photo, hasPhoto, photoVersion, question,
+                        onQuestion = { question = it },
+                        onCamera = ::openCamera,
+                        onGallery = ::openGallery,
+                        onRemovePhoto = { hasPhoto = false },
+                        onAsk = ::diagnose,
+                        onBack = ::closeDiagnosis,
                     )
                 } else MistriScreen(
                     status, live, baseline, score, sampleRate, secondsLeft, LEARN_SECONDS, note,
                     onLearn = ::startLearning,
-                    onShow = ::openCamera,
+                    onShow = ::openAsk,
                     lang = lang,
                     onLang = {
                         lang = it
@@ -159,6 +183,34 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     },
                 )
             }
+        }
+    }
+
+    private fun openAsk() {
+        tts?.stop()
+        hasPhoto = false
+        question = ""
+        asking = true
+    }
+
+    private fun askAgain() {
+        request++
+        tts?.stop()
+        diagnosis = null
+    }
+
+    private fun photoReady() {
+        hasPhoto = true
+        photoVersion++
+    }
+
+    private fun openGallery() {
+        cameraOpen = true
+        runCatching {
+            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }.onFailure {
+            cameraOpen = false
+            note = "Could not open the gallery."
         }
     }
 
@@ -175,9 +227,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val mine = ++request
         val language = lang
         val readings = problem
+        val image = photo.takeIf { hasPhoto }
+        val text = question
         diagnosis = Diagnosis.Working
         thread {
-            val result = runCatching { askMistri(photo, language, readings) }
+            val result = runCatching { askMistri(image, text, language, readings) }
             runOnUiThread {
                 if (mine != request || diagnosis == null) return@runOnUiThread
                 diagnosis = result.fold(
@@ -193,16 +247,22 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         request++
         tts?.stop()
         diagnosis = null
+        asking = false
         filled = 0
     }
 
     private fun sendToMechanic(text: String) {
+        val mine = question.trim().takeIf { it.isNotEmpty() }?.let { "What I noticed: $it\n\n" }.orEmpty()
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            putExtra(Intent.EXTRA_STREAM, photoUri)
-            putExtra(Intent.EXTRA_TEXT, "Mistri found a problem with my machine.\n\n$text")
-            clipData = ClipData.newRawUri(null, photoUri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(Intent.EXTRA_TEXT, "Mistri found a problem with my machine.\n\n$mine$text")
+            if (hasPhoto) {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, photoUri)
+                clipData = ClipData.newRawUri(null, photoUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                type = "text/plain"
+            }
         }
         startActivity(Intent.createChooser(send, "Send to mechanic"))
     }
@@ -278,7 +338,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent) {
         // While taking a photo or reading the answer the phone is in someone's hand.
-        if (cameraOpen || diagnosis != null) {
+        if (cameraOpen || asking || diagnosis != null) {
             filled = 0
             return
         }

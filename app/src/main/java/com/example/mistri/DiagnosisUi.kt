@@ -72,7 +72,7 @@ fun DiagnosisScreen(
             Text(w.canBeWrong, color = Color(0xFF9CA3AF), fontSize = 13.sp)
         }
         if (state != Diagnosis.Working) {
-            BigButton(w.retake, Color(0xFFEAB308), Color.Black, onRetake)
+            BigButton(askWords(lang).askAgain, Color(0xFFEAB308), Color.Black, onRetake)
         }
         BigButton(w.back, Color(0xFF1F2937), Color.White, onClose)
     }
