@@ -1,6 +1,14 @@
 package com.example.mistri
 
+import android.content.ClipData
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlin.concurrent.thread
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -77,6 +85,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var secondsLeft by mutableIntStateOf(0)
     private var note by mutableStateOf("")
 
+    private var diagnosis by mutableStateOf<Diagnosis?>(null)
+    private var problem: Readings? = null
+    private var cameraOpen = false
+    private var request = 0
+    private val photo by lazy { File(cacheDir, "machine.jpg") }
+    private val photoUri: Uri by lazy { FileProvider.getUriForFile(this, "$packageName.files", photo) }
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        cameraOpen = false
+        if (taken) diagnose()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -112,13 +131,25 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             })
         }
         val prefs = getPreferences(MODE_PRIVATE)
+        prefs.edit().remove("apiKey").apply() // earlier builds stored a key here
         lang = Lang.entries.firstOrNull { it.name == prefs.getString("lang", null) } ?: Lang.ENGLISH
         enableEdgeToEdge()
         setContent {
             MistriTheme {
-                MistriScreen(
+                val current = diagnosis
+                if (current != null) {
+                    BackHandler { closeDiagnosis() }
+                    DiagnosisScreen(
+                        current,
+                        onSend = ::sendToMechanic,
+                        onListen = ::speak,
+                        onRetake = ::openCamera,
+                        onClose = ::closeDiagnosis,
+                    )
+                } else MistriScreen(
                     status, live, baseline, score, sampleRate, secondsLeft, note,
                     onLearn = ::startLearning,
+                    onShow = ::openCamera,
                     lang = lang,
                     onLang = {
                         lang = it
@@ -130,7 +161,54 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
-    private fun say(event: Event) {
+    private fun openCamera() {
+        tts?.stop()
+        cameraOpen = true
+        runCatching { camera.launch(photoUri) }.onFailure {
+            cameraOpen = false
+            note = "Could not open the camera."
+        }
+    }
+
+    private fun diagnose() {
+        val mine = ++request
+        val language = lang
+        val readings = problem
+        diagnosis = Diagnosis.Working
+        thread {
+            val result = runCatching { askMistri(photo, language, readings) }
+            runOnUiThread {
+                if (mine != request || diagnosis == null) return@runOnUiThread
+                diagnosis = result.fold(
+                    { Diagnosis.Ready(it) },
+                    { Diagnosis.Failed(it.message ?: "Something went wrong. Try again.") },
+                )
+                result.onSuccess(::speak)
+            }
+        }
+    }
+
+    private fun closeDiagnosis() {
+        request++
+        tts?.stop()
+        diagnosis = null
+        filled = 0
+    }
+
+    private fun sendToMechanic(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, photoUri)
+            putExtra(Intent.EXTRA_TEXT, "Mistri found a problem with my machine.\n\n$text")
+            clipData = ClipData.newRawUri(null, photoUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, "Send to mechanic"))
+    }
+
+    private fun say(event: Event) = speak(spoken(lang, event))
+
+    private fun speak(text: String) {
         val engine = tts
         if (engine == null || !ttsReady) {
             note = "Voice is not ready on this phone yet."
@@ -149,9 +227,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 .firstOrNull()
                 ?.let { engine.voice = it }
         }
-        Log.i("MistriVoice", "say $event in $lang with ${engine.voice?.name}")
+        Log.i("MistriVoice", "speaking in $lang with ${engine.voice?.name}")
         note = ""
-        engine.speak(spoken(lang, event), TextToSpeech.QUEUE_FLUSH, null, event.name)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mistri")
     }
 
     override fun onResume() {
@@ -175,6 +253,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun startLearning() {
         timer?.cancel()
         detector.startLearning()
+        problem = null
         status = detector.status
         baseline = null
         note = ""
@@ -197,6 +276,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        // While taking a photo or reading the answer the phone is in someone's hand.
+        if (cameraOpen || diagnosis != null) {
+            filled = 0
+            return
+        }
         x[filled] = event.values[0]
         y[filled] = event.values[1]
         z[filled] = event.values[2]
@@ -212,6 +296,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             status = detector.add(analysis)
             score = detector.score
             val strength = analysis.rms / (detector.baseline?.rms ?: analysis.rms).coerceAtLeast(1e-6f)
+            if (status == Status.ALERT && detector.score > (problem?.change ?: 0f)) {
+                problem = Readings(strength, analysis.peakHz, detector.baseline?.peakHz ?: 0f, detector.score)
+            }
             eventFor(before, status, strength)?.let { event ->
                 if (status == Status.ALERT) tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
                 say(event)
@@ -239,6 +326,7 @@ private fun MistriScreen(
     secondsLeft: Int,
     note: String,
     onLearn: () -> Unit,
+    onShow: () -> Unit,
     lang: Lang,
     onLang: (Lang) -> Unit,
 ) {
@@ -307,6 +395,14 @@ private fun MistriScreen(
                 .height(58.dp),
         ) {
             Text(if (baseline == null) "Learn my machine" else "Learn again", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        if (status != Status.LEARNING) {
+            BigButton(
+                "Show Mistri the problem",
+                if (status == Status.ALERT) Color(0xFFB91C1C) else Color(0xFF1F2937),
+                Color.White,
+                onShow,
+            )
         }
     }
 }

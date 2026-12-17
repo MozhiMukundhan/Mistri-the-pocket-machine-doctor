@@ -12,8 +12,10 @@ Built for the iQOO Builders Cup, India Edition 2026 (Smart Living track).
 - Flags a sustained change from that baseline with a red screen and a beep
 - Speaks alerts in English, Hindi and Tamil, using the phone's text-to-speech voices
 - Detection runs fully on the phone
+- **Show Mistri the problem:** take a photo, and Gemini 3.8 Flash reads it together with the vibration measurements and explains the likely cause out loud (needs internet; the photo is sent through our server to the model)
+- **Send to mechanic:** share the photo and the explanation, for example on WhatsApp
 
-So far it has been tested by inducing vibration on a table. Tests on real machines are in progress.
+So far it has been tested on a table and in a first trial on a top-load washing machine. More structured testing is in progress.
 
 ## Try it
 
@@ -23,12 +25,16 @@ So far it has been tested by inducing vibration on a table. Tests on real machin
 2. Keep it undisturbed for 30 seconds.
 3. Make it shake differently (drum on the table). After a few seconds it turns red and speaks a warning.
 
+4. Tap **Show Mistri the problem** and take a photo to hear the AI explanation. No setup or key needed (there is a shared daily limit).
+
 ## How it works
 
 1. Each window of 512 samples is Hann-windowed and transformed with an FFT, per axis.
 2. The window is reduced to log band energies from 3 to 100 Hz plus overall strength.
 3. Learning stores the mean and spread of those features.
 4. A window is abnormal when any feature is more than 4 spreads from the mean. Three abnormal windows in a row raise an alert, and three normal ones clear it.
+
+The AI explanation goes through a small Cloudflare Worker in `server/`, which holds the API key so that no key ships in the app or this repository.
 
 The detection logic is in `app/src/main/java/com/example/mistri/Detector.kt`, with unit tests in `app/src/test`.
 
