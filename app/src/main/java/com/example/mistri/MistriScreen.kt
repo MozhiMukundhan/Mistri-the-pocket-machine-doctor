@@ -9,7 +9,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,16 +43,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.log10
 
-private val Background = Color(0xFF0B0F14)
-private val Surface = Color(0xFF141B25)
-private val Muted = Color(0xFF9CA3AF)
-private val Yellow = Color(0xFFEAB308)
+private val Background = Palette.Background
+private val Surface = Palette.Card
+private val Muted = Palette.Muted
+private val Yellow = Palette.Yellow
+private val Ink = Palette.Ink
 
 /** All on-screen text, so the whole app follows the language buttons. */
 class Words(
@@ -153,11 +158,11 @@ fun MistriScreen(
     val (title, message) = w.status(status)
     val target = when (status) {
         Status.NO_BASELINE -> Yellow
-        Status.LEARNING -> Color(0xFF3B82F6)
-        Status.NORMAL -> Color(0xFF22C55E)
-        Status.CHECKING -> Color(0xFFF59E0B)
-        Status.ALERT -> Color(0xFFEF4444)
-        Status.STOPPED -> Color(0xFF6B7280)
+        Status.LEARNING -> Palette.Blue
+        Status.NORMAL -> Palette.Green
+        Status.CHECKING -> Palette.Amber
+        Status.ALERT -> Palette.Red
+        Status.STOPPED -> Palette.Grey
     }
     val color by animateColorAsState(target, tween(500), label = "status")
     var details by rememberSaveable { mutableStateOf(false) }
@@ -165,41 +170,45 @@ fun MistriScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Background)
-            .background(Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Background, Background)))
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Background.copy(alpha = 0.6f))))
+            // The whole screen takes on the status colour, so it can be read from across the room.
+            .background(lerp(Background, color, 0.10f))
+            .background(Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent)))
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Mistri", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text(w.tagline, color = Muted, fontSize = 13.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(painterResource(R.drawable.mistri_logo), contentDescription = null, modifier = Modifier.size(48.dp))
+            Column {
+                Text("Mistri", color = Ink, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                Text(w.tagline, color = Muted, fontSize = 13.sp)
+            }
         }
         LanguagePicker(lang, onLang)
         StatusOrb(status, color, secondsLeft, learnSeconds)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = Color.White, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(message, color = Color(0xFFD1D5DB), fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
+            Text(title, color = Ink, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(message, color = Color(0xFF374151), fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
         }
-        if (note.isNotEmpty()) Text(note, color = Color(0xFFFCA5A5), textAlign = TextAlign.Center)
+        if (note.isNotEmpty()) Text(note, color = Palette.ErrorText, textAlign = TextAlign.Center)
 
         if (status == Status.NO_BASELINE) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Surface, RoundedCornerShape(20.dp))
+                    .border(1.dp, Palette.Line, RoundedCornerShape(20.dp))
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 w.steps.forEachIndexed { i, step ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.size(30.dp).background(Yellow, CircleShape), contentAlignment = Alignment.Center) {
-                            Text("${i + 1}", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("${i + 1}", color = Ink, fontWeight = FontWeight.Bold)
                         }
-                        Text(step, color = Color.White, fontSize = 16.sp)
+                        Text(step, color = Ink, fontSize = 16.sp)
                     }
                 }
             }
@@ -208,16 +217,16 @@ fun MistriScreen(
         when (status) {
             Status.LEARNING -> Unit
             Status.NO_BASELINE -> {
-                BigButton(w.learn, Yellow, Color.Black, onLearn)
-                BigButton(w.show, Surface, Color.White, onShow)
+                BigButton(w.learn, Yellow, Ink, onLearn)
+                GhostButton(w.show, onShow)
             }
             Status.ALERT -> {
-                BigButton(w.show, Color(0xFFEF4444), Color.White, onShow)
-                BigButton(w.learnAgain, Surface, Color.White, onLearn)
+                BigButton(w.show, Palette.Red, Color.White, onShow)
+                GhostButton(w.learnAgain, onLearn)
             }
             else -> {
-                BigButton(w.show, Surface, Color.White, onShow)
-                BigButton(w.learnAgain, Surface, Color.White, onLearn)
+                GhostButton(w.show, onShow)
+                GhostButton(w.learnAgain, onLearn)
             }
         }
 
@@ -248,6 +257,7 @@ private fun LanguagePicker(lang: Lang, onLang: (Lang) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(Surface, CircleShape)
+            .border(1.dp, Palette.Line, CircleShape)
             .padding(4.dp),
     ) {
         for (option in Lang.entries) {
@@ -261,7 +271,7 @@ private fun LanguagePicker(lang: Lang, onLang: (Lang) -> Unit) {
                     .clickable { onLang(option) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(option.label, color = if (selected) Color.Black else Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(option.label, color = Ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
@@ -300,7 +310,7 @@ private fun StatusOrb(status: Status, color: Color, secondsLeft: Int, learnSecon
             if (status == Status.LEARNING) {
                 val r = core + 10.dp.toPx()
                 drawArc(
-                    Color.White, startAngle = -90f, sweepAngle = 360f * progress, useCenter = false,
+                    color, startAngle = -90f, sweepAngle = 360f * progress, useCenter = false,
                     topLeft = center - Offset(r, r), size = Size(r * 2, r * 2),
                     style = Stroke(6.dp.toPx(), cap = StrokeCap.Round),
                 )
@@ -314,31 +324,33 @@ private fun StatusOrb(status: Status, color: Color, secondsLeft: Int, learnSecon
             Status.ALERT -> "!"
             Status.STOPPED -> "■"
         }
-        Text(symbol, color = Color.White, fontSize = if (status == Status.STOPPED) 54.sp else 72.sp, fontWeight = FontWeight.Bold)
+        // Dark symbol on yellow, white on the darker status colours, for contrast.
+        Text(symbol, color = if (status == Status.NO_BASELINE) Ink else Color.White, fontSize = if (status == Status.STOPPED) 54.sp else 72.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun Stat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = Ink, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Text(label, color = Muted, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun Spectrum(live: Analysis?, baseline: Analysis?) {
-    Text("Live vibration (yellow) vs healthy (green), 0-100 Hz", color = Muted, fontSize = 13.sp)
+    Text("Live vibration (orange) vs healthy (green), 0-100 Hz", color = Muted, fontSize = 13.sp)
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(200.dp)
             .background(Surface, RoundedCornerShape(16.dp))
+            .border(1.dp, Palette.Line, RoundedCornerShape(16.dp))
             .padding(10.dp)
     ) {
         for (i in 1..3) {
             val gx = size.width * i / 4
-            drawLine(Color(0xFF1F2937), Offset(gx, 0f), Offset(gx, size.height))
+            drawLine(Palette.Line, Offset(gx, 0f), Offset(gx, size.height))
         }
         fun trace(a: Analysis?, color: Color) {
             if (a == null) return
@@ -356,7 +368,7 @@ private fun Spectrum(live: Analysis?, baseline: Analysis?) {
             }
             drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
         }
-        trace(baseline, Color(0xFF22C55E))
-        trace(live, Color(0xFFEAB308))
+        trace(baseline, Palette.Green)
+        trace(live, Palette.Amber)
     }
 }

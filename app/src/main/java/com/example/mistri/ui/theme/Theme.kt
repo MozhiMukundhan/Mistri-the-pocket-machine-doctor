@@ -18,7 +18,7 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
+    primary = com.example.mistri.Palette.Amber,
     secondary = PurpleGrey40,
     tertiary = Pink40
 

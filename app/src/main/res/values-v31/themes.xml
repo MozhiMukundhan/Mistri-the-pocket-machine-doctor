@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Opening screen on Android 12+: the logo on Mistri's warm cream. -->
+    <style name="Theme.Mistri" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/mistri_cream</item>
+        <item name="android:windowSplashScreenBackground">#FFFAF7F2</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFF5B700</item>
+    </style>
+</resources>

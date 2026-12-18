@@ -1,5 +1,6 @@
 package com.example.mistri
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -94,22 +95,20 @@ fun AskScreen(
     onBack: () -> Unit,
 ) {
     val a = askWords(lang)
-    val yellow = Color(0xFFEAB308)
-    val surface = Color(0xFF141B25)
     val preview = remember(hasPhoto, photoVersion) {
         if (hasPhoto) runCatching { uprightBitmap(photo, 720).asImageBitmap() }.getOrNull() else null
     }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0F14))
+            .background(Palette.Background)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(a.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(a.hint, color = Color(0xFF9CA3AF), fontSize = 16.sp)
+        Text(a.title, color = Palette.Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(a.hint, color = Palette.Muted, fontSize = 16.sp)
 
         if (preview != null) {
             Image(
@@ -123,29 +122,29 @@ fun AskScreen(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SmallButton(if (hasPhoto) a.retakePhoto else a.takePhoto, surface, Modifier.weight(1f), onCamera)
-            SmallButton(a.gallery, surface, Modifier.weight(1f), onGallery)
+            SmallButton(if (hasPhoto) a.retakePhoto else a.takePhoto, Modifier.weight(1f), onCamera)
+            SmallButton(a.gallery, Modifier.weight(1f), onGallery)
         }
         if (hasPhoto) {
-            TextButton(onClick = onRemovePhoto) { Text(a.removePhoto, color = Color(0xFF9CA3AF)) }
+            TextButton(onClick = onRemovePhoto) { Text(a.removePhoto, color = Palette.Muted) }
         }
 
         OutlinedTextField(
             value = question,
             onValueChange = { onQuestion(it.take(500)) },
-            placeholder = { Text(a.describe, color = Color(0xFF6B7280)) },
+            placeholder = { Text(a.describe, color = Palette.Muted) },
             minLines = 3,
             maxLines = 6,
             shape = RoundedCornerShape(16.dp),
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 17.sp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = yellow,
-                unfocusedBorderColor = Color(0xFF374151),
-                cursorColor = yellow,
-                focusedContainerColor = surface,
-                unfocusedContainerColor = surface,
+                focusedTextColor = Palette.Ink,
+                unfocusedTextColor = Palette.Ink,
+                focusedBorderColor = Palette.Amber,
+                unfocusedBorderColor = Palette.Line,
+                cursorColor = Palette.Amber,
+                focusedContainerColor = Palette.Card,
+                unfocusedContainerColor = Palette.Card,
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -155,10 +154,10 @@ fun AskScreen(
             onClick = onAsk,
             enabled = ready,
             colors = ButtonDefaults.buttonColors(
-                containerColor = yellow,
-                contentColor = Color.Black,
-                disabledContainerColor = Color(0xFF374151),
-                disabledContentColor = Color(0xFF9CA3AF),
+                containerColor = Palette.Yellow,
+                contentColor = Palette.Ink,
+                disabledContainerColor = Palette.Line,
+                disabledContentColor = Palette.Muted,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -166,15 +165,16 @@ fun AskScreen(
         ) {
             Text(a.ask, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
-        BigButton(words(lang).back, surface, Color.White, onBack)
+        GhostButton(words(lang).back, onBack)
     }
 }
 
 @Composable
-private fun SmallButton(label: String, container: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun SmallButton(label: String, modifier: Modifier, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = Palette.Card, contentColor = Palette.Ink),
+        border = BorderStroke(1.5.dp, Palette.Line),
         shape = RoundedCornerShape(16.dp),
         modifier = modifier.height(64.dp),
     ) {

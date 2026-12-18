@@ -24,6 +24,7 @@ import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -146,9 +147,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val prefs = getPreferences(MODE_PRIVATE)
         prefs.edit().remove("apiKey").apply() // earlier builds stored a key here
         lang = Lang.entries.firstOrNull { it.name == prefs.getString("lang", null) } ?: Lang.ENGLISH
-        enableEdgeToEdge()
+        // Dark status-bar icons on the light screens, even when the phone is in dark mode.
+        val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
-            MistriTheme {
+            MistriTheme(darkTheme = false, dynamicColor = false) {
                 val current = diagnosis
                 if (current != null) {
                     BackHandler { closeDiagnosis() }

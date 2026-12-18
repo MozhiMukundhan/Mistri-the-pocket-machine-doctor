@@ -1,3 +1,5 @@
+<img src="logo/mistri-logo.svg" width="96" alt="Mistri logo">
+
 # Mistri: the pocket machine doctor
 
 Your phone feels your motor vibrate and tells you when it stops running like it usually does.

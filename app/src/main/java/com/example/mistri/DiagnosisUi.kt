@@ -1,6 +1,8 @@
 package com.example.mistri
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,39 +44,40 @@ fun DiagnosisScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0F14))
+            .background(Palette.Background)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(w.says, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(w.says, color = Palette.Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF111827), RoundedCornerShape(24.dp))
+                .background(Palette.Card, RoundedCornerShape(24.dp))
+                .border(1.dp, Palette.Line, RoundedCornerShape(24.dp))
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             when (state) {
                 Diagnosis.Working -> {
-                    CircularProgressIndicator(color = Color(0xFFEAB308))
-                    Text(w.looking, color = Color.White, fontSize = 18.sp)
+                    CircularProgressIndicator(color = Palette.Amber)
+                    Text(w.looking, color = Palette.Ink, fontSize = 18.sp)
                 }
-                is Diagnosis.Ready -> Text(state.text, color = Color.White, fontSize = 20.sp, lineHeight = 31.sp)
-                is Diagnosis.Failed -> Text(state.message, color = Color(0xFFFCA5A5), fontSize = 18.sp)
+                is Diagnosis.Ready -> Text(state.text, color = Palette.Ink, fontSize = 20.sp, lineHeight = 31.sp)
+                is Diagnosis.Failed -> Text(state.message, color = Palette.ErrorText, fontSize = 18.sp)
             }
         }
         if (state is Diagnosis.Ready) {
-            BigButton(w.send, Color(0xFF16A34A), Color.White) { onSend(state.text) }
-            BigButton(w.listen, Color(0xFF1F2937), Color.White) { onListen(state.text) }
-            Text(w.canBeWrong, color = Color(0xFF9CA3AF), fontSize = 13.sp)
+            BigButton(w.send, Palette.Green, Color.White) { onSend(state.text) }
+            GhostButton(w.listen) { onListen(state.text) }
+            Text(w.canBeWrong, color = Palette.Muted, fontSize = 13.sp)
         }
         if (state != Diagnosis.Working) {
-            BigButton(askWords(lang).askAgain, Color(0xFFEAB308), Color.Black, onRetake)
+            BigButton(askWords(lang).askAgain, Palette.Yellow, Palette.Ink, onRetake)
         }
-        BigButton(w.back, Color(0xFF1F2937), Color.White, onClose)
+        GhostButton(w.back, onClose)
     }
 }
 
@@ -88,6 +91,21 @@ fun BigButton(label: String, container: Color, content: Color, onClick: () -> Un
             .height(58.dp),
     ) {
         Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** The quieter button: white with a thin outline, for everything that isn't the main action. */
+@Composable
+fun GhostButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = Palette.Card, contentColor = Palette.Ink),
+        border = BorderStroke(1.5.dp, Palette.Line),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp),
+    ) {
+        Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
