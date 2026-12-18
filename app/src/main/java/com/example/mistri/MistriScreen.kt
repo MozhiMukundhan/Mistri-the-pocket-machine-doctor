@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -187,7 +188,8 @@ fun MistriScreen(
             }
         }
         LanguagePicker(lang, onLang)
-        StatusOrb(status, color, secondsLeft, learnSeconds)
+        // The ▶ circle is a start button too. Only before learning, so a stray tap later can't wipe what Mistri learned.
+        StatusOrb(status, color, secondsLeft, learnSeconds, onTap = if (status == Status.NO_BASELINE) onLearn else null, tapLabel = w.learn)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = Ink, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Text(message, color = Color(0xFF374151), fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center)
@@ -279,7 +281,7 @@ private fun LanguagePicker(lang: Lang, onLang: (Lang) -> Unit) {
 
 /** The big circle. It breathes faster as things get worse, and fills up while learning. */
 @Composable
-private fun StatusOrb(status: Status, color: Color, secondsLeft: Int, learnSeconds: Int) {
+private fun StatusOrb(status: Status, color: Color, secondsLeft: Int, learnSeconds: Int, onTap: (() -> Unit)?, tapLabel: String) {
     val period = when (status) {
         Status.ALERT -> 900
         Status.CHECKING -> 1300
@@ -296,7 +298,8 @@ private fun StatusOrb(status: Status, color: Color, secondsLeft: Int, learnSecon
         tween(1000, easing = LinearEasing),
         label = "progress",
     )
-    Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+    val tap = if (onTap == null) Modifier else Modifier.clip(CircleShape).clickable(onClickLabel = tapLabel, role = Role.Button, onClick = onTap)
+    Box(Modifier.size(230.dp).then(tap), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val core = size.minDimension * 0.34f
             val room = size.minDimension / 2 - core
