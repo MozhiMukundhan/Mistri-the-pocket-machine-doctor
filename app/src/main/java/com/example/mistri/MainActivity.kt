@@ -1,7 +1,20 @@
 package com.example.mistri
 
+import android.Manifest
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.BatteryManager
+import android.os.Build
+import android.os.SystemClock
+import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import androidx.core.content.ContextCompat
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -22,6 +35,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -62,6 +76,7 @@ import kotlin.math.log10
 
 private const val WINDOW = 512
 private const val LEARN_SECONDS = 30
+private const val SMS_SENT = "com.example.mistri.SMS_SENT"
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var sensors: SensorManager
@@ -110,6 +125,37 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
+    private val alerts = OwnerAlerts()
+    private var owner by mutableStateOf("")
+    private var ownerOpen by mutableStateOf(false)
+    private var smsNote by mutableStateOf("")
+    private var exiting by mutableStateOf(false)
+    private var pendingOwner: String? = null
+    private var smsId = 0
+    private var failedSms = -1
+    private val smsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val number = pendingOwner
+        pendingOwner = null
+        if (granted && number != null) storeOwner(number) else if (!granted) smsNote = ownerWords(lang).noPermission
+    }
+    private val smsResult = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = smsFinished(
+            intent.getIntExtra("id", 0),
+            Sms.entries[intent.getIntExtra("kind", 0)],
+            resultCode == Activity.RESULT_OK,
+        )
+    }
+    private val batteryChange = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (level < 0 || scale <= 0 || owner.isEmpty() || status == Status.NO_BASELINE) return
+            val percent = level * 100 / scale
+            val charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            if (alerts.battery(percent, charging)) sendSms(Sms.BATTERY, percent)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -147,6 +193,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val prefs = getPreferences(MODE_PRIVATE)
         prefs.edit().remove("apiKey").apply() // earlier builds stored a key here
         lang = Lang.entries.firstOrNull { it.name == prefs.getString("lang", null) } ?: Lang.ENGLISH
+        owner = prefs.getString("owner", "").orEmpty()
+        ContextCompat.registerReceiver(this, smsResult, IntentFilter(SMS_SENT), ContextCompat.RECEIVER_NOT_EXPORTED)
         // Dark status-bar icons on the light screens, even when the phone is in dark mode.
         val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
@@ -160,6 +208,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         lang,
                         onSend = ::sendToMechanic,
                         onListen = ::speak,
+                        onFindMechanic = ::findMechanic,
                         onRetake = ::askAgain,
                         onClose = ::closeDiagnosis,
                     )
@@ -174,19 +223,126 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         onAsk = ::diagnose,
                         onBack = ::closeDiagnosis,
                     )
-                } else MistriScreen(
-                    status, live, baseline, score, sampleRate, secondsLeft, LEARN_SECONDS, note,
-                    onLearn = ::startLearning,
-                    onShow = ::openAsk,
-                    lang = lang,
-                    onLang = {
-                        lang = it
-                        prefs.edit().putString("lang", it.name).apply()
-                        say(Event.LEARNED)
-                    },
-                )
+                } else if (ownerOpen) {
+                    BackHandler { closeOwner() }
+                    OwnerScreen(
+                        lang, owner, smsNote,
+                        onSave = ::saveOwner,
+                        onTest = { sendSms(Sms.TEST) },
+                        onTurnOff = { storeOwner("") },
+                        onBack = ::closeOwner,
+                    )
+                } else {
+                    BackHandler { exiting = true }
+                    MistriScreen(
+                        status, live, baseline, score, sampleRate, secondsLeft, LEARN_SECONDS, note,
+                        onLearn = ::startLearning,
+                        onShow = ::openAsk,
+                        lang = lang,
+                        onLang = {
+                            lang = it
+                            prefs.edit().putString("lang", it.name).apply()
+                            say(Event.LEARNED)
+                        },
+                        ownerNumber = owner,
+                        smsNote = smsNote,
+                        onOwner = {
+                            smsNote = ""
+                            ownerOpen = true
+                        },
+                    )
+                    if (exiting) ExitDialog(
+                        lang,
+                        watching = status != Status.NO_BASELINE,
+                        onStay = { exiting = false },
+                        onExit = { finish() },
+                    )
+                }
             }
         }
+    }
+
+    private fun closeOwner() {
+        ownerOpen = false
+        smsNote = ""
+        filled = 0
+    }
+
+    private fun smsAllowed() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+
+    private fun saveOwner(raw: String) {
+        val number = cleanNumber(raw)
+        if (number == null) {
+            smsNote = ownerWords(lang).badNumber
+        } else if (smsAllowed()) {
+            storeOwner(number)
+        } else {
+            pendingOwner = number
+            smsPermission.launch(Manifest.permission.SEND_SMS)
+        }
+    }
+
+    private fun storeOwner(number: String) {
+        owner = number
+        smsNote = ""
+        getPreferences(MODE_PRIVATE).edit().putString("owner", number).apply()
+    }
+
+    private fun sendSms(kind: Sms, battery: Int = 0) {
+        val id = ++smsId
+        if (!smsAllowed()) {
+            smsFinished(id, kind, false)
+            smsNote = ownerWords(lang).noPermission
+            return
+        }
+        smsNote = ownerWords(lang).sending
+        runCatching {
+            val sms = smsManager()
+            val parts = sms.divideMessage(smsText(lang, kind, battery))
+            val results = ArrayList(parts.indices.map { part ->
+                PendingIntent.getBroadcast(
+                    this, id * 10 + part,
+                    Intent(SMS_SENT).setPackage(packageName).putExtra("id", id).putExtra("kind", kind.ordinal),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            })
+            sms.sendMultipartTextMessage(owner, null, parts, results, null)
+        }.onFailure {
+            Log.w("MistriSms", "could not send", it)
+            smsFinished(id, kind, false)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun smsManager(): SmsManager {
+        val sim = SubscriptionManager.getDefaultSmsSubscriptionId()
+        val chosen = sim != SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = getSystemService(SmsManager::class.java)
+            if (chosen) manager.createForSubscriptionId(sim) else manager
+        } else if (chosen) SmsManager.getSmsManagerForSubscriptionId(sim) else SmsManager.getDefault()
+    }
+
+    /** A long SMS reports once per part, so one failed part means the whole message failed. */
+    private fun smsFinished(id: Int, kind: Sms, ok: Boolean) {
+        Log.i("MistriSms", "$kind sent=$ok")
+        if (!ok && id != failedSms) {
+            failedSms = id
+            when (kind) {
+                Sms.PROBLEM -> alerts.problemFailed(SystemClock.elapsedRealtime())
+                Sms.BATTERY -> alerts.batteryFailed()
+                Sms.TEST -> Unit
+            }
+        }
+        if (id == smsId) smsNote = if (id == failedSms) ownerWords(lang).failed else ownerWords(lang).sent
+    }
+
+    /** Opens a map search. The owner picks the shop and calls; Mistri contacts nobody by itself. */
+    private fun findMechanic() {
+        val url = Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode("electric motor and pump repair near me"))
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
+            .onFailure { Toast.makeText(this, "Could not open a map or browser on this phone.", Toast.LENGTH_LONG).show() }
     }
 
     private fun openAsk() {
@@ -300,14 +456,19 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         super.onResume()
         filled = 0
         accelerometer?.let { sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST) }
+        ContextCompat.registerReceiver(
+            this, batteryChange, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     override fun onPause() {
         super.onPause()
         sensors.unregisterListener(this)
+        unregisterReceiver(batteryChange)
     }
 
     override fun onDestroy() {
+        unregisterReceiver(smsResult)
         timer?.cancel()
         tone?.release()
         tts?.shutdown()
@@ -341,7 +502,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent) {
         // While taking a photo or reading the answer the phone is in someone's hand.
-        if (cameraOpen || asking || diagnosis != null) {
+        if (cameraOpen || asking || ownerOpen || diagnosis != null) {
+            alerts.problem(false, 0)
             filled = 0
             return
         }
@@ -367,6 +529,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 if (status == Status.ALERT) tone?.startTone(ToneGenerator.TONE_PROP_BEEP2, 400)
                 say(event)
             }
+            if (owner.isNotEmpty() && alerts.problem(status == Status.ALERT, SystemClock.elapsedRealtime())) sendSms(Sms.PROBLEM)
         }
         // Keep the second half so consecutive windows overlap by 50%.
         val half = WINDOW / 2

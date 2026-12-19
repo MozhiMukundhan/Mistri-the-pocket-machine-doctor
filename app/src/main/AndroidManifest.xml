@@ -8,6 +8,10 @@
     <!-- Only used for the optional photo diagnosis. Detection works offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Only used if the owner's number is saved: a problem or low-battery SMS to that number. -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />

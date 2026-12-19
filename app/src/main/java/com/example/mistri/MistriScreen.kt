@@ -75,6 +75,7 @@ class Words(
     val canBeWrong: String,
     val retake: String,
     val back: String,
+    val findMechanic: String,
 )
 
 fun words(lang: Lang): Words = when (lang) {
@@ -97,6 +98,7 @@ fun words(lang: Lang): Words = when (lang) {
         send = "Send to mechanic", listen = "Listen again",
         canBeWrong = "AI can be wrong. When in doubt, ask a mechanic.",
         retake = "Take another photo", back = "Back",
+        findMechanic = "Find a mechanic near me",
     )
     Lang.HINDI -> Words(
         tagline = "आपकी जेब में मशीन का डॉक्टर",
@@ -117,6 +119,7 @@ fun words(lang: Lang): Words = when (lang) {
         send = "मिस्त्री को भेजें", listen = "फिर से सुनें",
         canBeWrong = "AI गलत हो सकता है। शक हो तो मिस्त्री से पूछें।",
         retake = "दूसरी फ़ोटो लें", back = "वापस",
+        findMechanic = "पास का मिस्त्री ढूँढें",
     )
     Lang.TAMIL -> Words(
         tagline = "உங்க மெஷினுக்கு ஒரு டாக்டர்",
@@ -137,6 +140,7 @@ fun words(lang: Lang): Words = when (lang) {
         send = "மெக்கானிக்குக்கு அனுப்புங்க", listen = "மறுபடி கேளுங்க",
         canBeWrong = "AI தப்பா சொல்லலாம். சந்தேகம் இருந்தா மெக்கானிக்கை கேளுங்க.",
         retake = "இன்னொரு photo எடுங்க", back = "பின்னாடி",
+        findMechanic = "பக்கத்துல மெக்கானிக் தேடுங்க",
     )
 }
 
@@ -154,6 +158,9 @@ fun MistriScreen(
     onShow: () -> Unit,
     lang: Lang,
     onLang: (Lang) -> Unit,
+    ownerNumber: String,
+    smsNote: String,
+    onOwner: () -> Unit,
 ) {
     val w = words(lang)
     val (title, message) = w.status(status)
@@ -231,6 +238,12 @@ fun MistriScreen(
                 GhostButton(w.learnAgain, onLearn)
             }
         }
+
+        if (status != Status.LEARNING) {
+            val o = ownerWords(lang)
+            GhostButton(if (ownerNumber.isEmpty()) o.off else o.on(ownerNumber), onOwner)
+        }
+        if (smsNote.isNotEmpty()) Text(smsNote, color = Ink, fontSize = 15.sp, textAlign = TextAlign.Center)
 
         Text(
             if (details) w.hideDetails else w.details,

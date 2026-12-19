@@ -37,6 +37,7 @@ fun DiagnosisScreen(
     lang: Lang,
     onSend: (String) -> Unit,
     onListen: (String) -> Unit,
+    onFindMechanic: () -> Unit,
     onRetake: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -75,6 +76,7 @@ fun DiagnosisScreen(
             Text(w.canBeWrong, color = Palette.Muted, fontSize = 13.sp)
         }
         if (state != Diagnosis.Working) {
+            GhostButton(w.findMechanic, onFindMechanic)
             BigButton(askWords(lang).askAgain, Palette.Yellow, Palette.Ink, onRetake)
         }
         GhostButton(w.back, onClose)

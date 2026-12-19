@@ -16,6 +16,11 @@ Built for the iQOO Builders Cup, India Edition 2026 (Smart Living track).
 - Detection runs fully on the phone
 - **Show Mistri the problem:** take or choose a photo, describe the problem in your own words, or both, and Gemini 3.8 Flash reads it together with the vibration measurements and explains the likely cause out loud (needs internet; the photo is sent through our server to the model)
 - **Send to mechanic:** share the photo and the explanation, for example on WhatsApp
+- **Find a mechanic near me:** opens a map search for repair shops; the owner chooses who to contact
+- **Alert the owner by SMS (optional):** one SMS when a problem lasts 10 seconds, at most one every 30 minutes, and one when the phone's battery is low. Needs a SIM with signal. The number stays on the phone
+- Asks before closing with Back, and stays open if nobody answers for 30 seconds
+
+Mistri watches only while it is open on the screen, and it forgets the machine when it is closed.
 
 So far it has been tested on a table and in a first trial on a top-load washing machine. More structured testing is in progress.
 
